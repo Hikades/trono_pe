@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>TronoPe - El mapa que te salva</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='estilos.css') }}">
+</head>
+<body>
+
+    <div class="header">
+        <div class="logo-container">
+            <img src="{{ url_for('static', filename='logo.png') }}" alt="Trono.pe Logo">
+        </div>
+        <nav>
+            <a href="#" onclick="mostrarMapa()">Explorar</a>
+            <a href="#">Rutas</a>
+            <a href="#" onclick="mostrarFavoritos()">Favoritos</a>
+            <a href="#">Perfil</a>
+        </nav>
+        <a href="#" class="login-btn">Login</a>
+    </div>
+
+    <!-- VISTA DEL MAPA -->
+    <div id="map-view">
+        <div id="map"></div>
+
+        <!-- Buscador personalizado -->
+        <div id="custom-search-container">
+            <div class="search-box">
+                <span class="search-icon">🔍</span>
+                <input type="text" id="search-input" placeholder="Buscar lugar en Lima...">
+                <span class="clear-icon" id="clear-search" style="display: none;">✕</span>
+            </div>
+            <div id="suggestions-container" style="display: none;"></div>
+        </div>
+
+        <button class="locate-btn" onclick="centrarMapa()">📍</button>
+
+        <!-- Menú contextual (click derecho) -->
+        <div id="context-menu" style="display: none;">
+            <div class="context-menu-item" onclick="iniciarRegistroBano()">
+                <span class="context-icon">👑</span>
+                <span>Registrar Trono aquí</span>
+            </div>
+        </div>
+
+        <!-- Formulario de registro de baño -->
+        <div id="form-container">
+            <div style="width: 100%; text-align: right; margin-bottom: -5px;">
+                <span onclick="cerrarFormulario()" style="cursor:pointer; color:#d4af37; font-weight:bold; font-size:1.5rem;">✕</span>
+            </div>
+            <h3 style="color:#d4af37; text-align:center; margin: 0 0 20px 0;">👑 Registrar Trono</h3>
+            <input type="text" id="nombre" placeholder="Nombre del lugar" style="width:100%; padding:12px; margin:10px 0; border-radius:8px; border:1px solid #334155; background:#0f172a; color:white;">
+            <input type="number" id="precio" placeholder="Precio (S/.)" step="0.1" style="width:100%; padding:12px; margin-bottom:15px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:white;">
+            <button id="btn-guardar" style="background: linear-gradient(135deg, #d4af37, #b38b2d); color:#0f172a; border:none; width:100%; padding:15px; font-weight:bold; cursor:pointer; border-radius:10px;">GUARDAR UBICACIÓN</button>
+        </div>
+    </div>
+
+    <!-- VISTA DE FAVORITOS -->
+    <div id="favorites-view" style="display: none;">
+        <div class="favorites-container">
+            <div class="favorites-header">
+                <h2>⭐ Mis Favoritos</h2>
+                <p>Tus baños guardados y mejor valorados</p>
+            </div>
+            <div id="favorites-list" class="favorites-list">
+                <!-- Se llenará dinámicamente -->
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE DETALLES DEL BAÑO -->
+    <div id="bathroom-modal" style="display: none;">
+        <div class="modal-overlay" onclick="cerrarModal()"></div>
+        <div class="modal-content">
+            <span class="modal-close" onclick="cerrarModal()">✕</span>
+            
+            <div class="modal-header">
+                <h2 id="modal-nombre">Nombre del Baño</h2>
+                <div class="modal-precio" id="modal-precio">S/ 0.00</div>
+            </div>
+
+            <div class="modal-body">
+                <!-- Dirección -->
+                <div class="modal-section">
+                    <h3>📍 Dirección</h3>
+                    <p id="modal-direccion">Cargando dirección...</p>
+                </div>
+
+                <!-- Calificación -->
+                <div class="modal-section">
+                    <h3>⭐ Calificación</h3>
+                    <div class="rating-container">
+                        <div class="stars" id="rating-stars">
+                            <span class="star" data-value="1">☆</span>
+                            <span class="star" data-value="2">☆</span>
+                            <span class="star" data-value="3">☆</span>
+                            <span class="star" data-value="4">☆</span>
+                            <span class="star" data-value="5">☆</span>
+                        </div>
+                        <span class="rating-text" id="rating-text">Sin calificaciones</span>
+                    </div>
+                </div>
+
+                <!-- Galería de fotos -->
+                <div class="modal-section">
+                    <h3>📸 Fotos</h3>
+                    <div class="photo-upload">
+                        <input type="file" id="photo-input" accept="image/*" multiple style="display: none;">
+                        <button onclick="document.getElementById('photo-input').click()" class="upload-btn">
+                            <span>📷</span> Subir Foto
+                        </button>
+                    </div>
+                    <div class="photo-gallery" id="photo-gallery">
+                        <!-- Fotos se cargarán aquí -->
+                    </div>
+                </div>
+
+                <!-- Comentarios -->
+                <div class="modal-section">
+                    <h3>💬 Comentarios</h3>
+                    <div class="comment-form">
+                        <textarea id="comment-text" placeholder="Escribe tu comentario..."></textarea>
+                        <button onclick="agregarComentario()" class="comment-btn">Publicar</button>
+                    </div>
+                    <div class="comments-list" id="comments-list">
+                        <!-- Comentarios se cargarán aquí -->
+                    </div>
+                </div>
+
+                <!-- Botón favorito -->
+                <button class="favorite-btn" id="favorite-btn" onclick="toggleFavorito()">
+                    <span id="favorite-icon">☆</span> Guardar en Favoritos
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        var map = L.map('map', { zoomControl: false }).setView([-12.046, -77.042], 13);
+        var latTemp, lngTemp;
+        var searchTimeout;
+        var marcadorBusqueda = null;
+        var banoActual = null;
+        var favoritosData = JSON.parse(localStorage.getItem('favoritos') || '[]');
+        var calificacionesData = JSON.parse(localStorage.getItem('calificaciones') || '{}');
+        var comentariosData = JSON.parse(localStorage.getItem('comentarios') || '{}');
+        var fotosData = JSON.parse(localStorage.getItem('fotos') || '{}');
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+        var iconoBano = L.icon({
+            iconUrl: '/static/icono_trono.png',
+            iconSize: [45, 45],
+            iconAnchor: [22, 45],
+            popupAnchor: [0, -45]
+        });
+
+        // Lugares conocidos de Lima
+        const lugaresConocidos = [
+            { nombre: "Óvalo Santa Anita", lat: -12.0464, lng: -76.9731, tipo: "óvalo" },
+            { nombre: "Óvalo Miraflores", lat: -12.1196, lng: -77.0298, tipo: "óvalo" },
+            { nombre: "Óvalo Gutierrez", lat: -12.1091, lng: -77.0374, tipo: "óvalo" },
+            { nombre: "Óvalo Higuereta", lat: -12.1275, lng: -76.9847, tipo: "óvalo" },
+            { nombre: "Centro Comercial Real Plaza Santa Anita", lat: -12.0496, lng: -76.9686, tipo: "centro comercial" },
+            { nombre: "Plaza de Armas de Lima", lat: -12.0464, lng: -77.0428, tipo: "plaza" },
+            { nombre: "Parque Kennedy", lat: -12.1211, lng: -77.0297, tipo: "parque" },
+            { nombre: "Larcomar", lat: -12.1326, lng: -77.0299, tipo: "centro comercial" },
+            { nombre: "Jockey Plaza", lat: -12.0889, lng: -76.9775, tipo: "centro comercial" },
+            { nombre: "Aeropuerto Jorge Chávez", lat: -12.0219, lng: -77.1143, tipo: "aeropuerto" }
+        ];
+
+        // FUNCIONES DE NAVEGACIÓN
+        function mostrarMapa() {
+            document.getElementById('map-view').style.display = 'block';
+            document.getElementById('favorites-view').style.display = 'none';
+            setTimeout(() => map.invalidateSize(), 100);
+        }
+
+        function mostrarFavoritos() {
+            document.getElementById('map-view').style.display = 'none';
+            document.getElementById('favorites-view').style.display = 'block';
+            cargarFavoritos();
+        }
+
+        function cargarFavoritos() {
+            const container = document.getElementById('favorites-list');
+            
+            if (favoritosData.length === 0) {
+                container.innerHTML = `
+                    <div class="no-favorites">
+                        <div class="no-favorites-icon">👑</div>
+                        <h3>No tienes favoritos aún</h3>
+                        <p>Explora el mapa y guarda tus baños favoritos</p>
+                        <button onclick="mostrarMapa()" class="btn-explore">Explorar Mapa</button>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = favoritosData.map(bano => {
+                const calificacion = calcularCalificacionPromedio(bano.id);
+                const estrellas = generarEstrellas(calificacion);
+                
+                return `
+                    <div class="favorite-card" onclick='abrirDetallesBano(${JSON.stringify(bano)})'>
+                        <div class="favorite-card-header">
+                            <h3>${bano.nombre}</h3>
+                            <div class="favorite-price">S/ ${bano.precio}</div>
+                        </div>
+                        <div class="favorite-rating">${estrellas} <span>${calificacion.toFixed(1)}</span></div>
+                        <div class="favorite-address" id="fav-addr-${bano.id}">Cargando dirección...</div>
+                        <div class="favorite-actions">
+                            <button onclick="verEnMapa(event, ${bano.lat}, ${bano.lng})" class="btn-map">Ver en Mapa</button>
+                            <button onclick="eliminarFavorito(event, '${bano.id}')" class="btn-delete">🗑️</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // Cargar direcciones
+            favoritosData.forEach(bano => {
+                obtenerDireccion(bano.lat, bano.lng, `fav-addr-${bano.id}`);
+            });
+        }
+
+        function verEnMapa(event, lat, lng) {
+            event.stopPropagation();
+            mostrarMapa();
+            map.setView([lat, lng], 17);
+        }
+
+        function eliminarFavorito(event, banoId) {
+            event.stopPropagation();
+            if (confirm('¿Eliminar de favoritos?')) {
+                favoritosData = favoritosData.filter(b => b.id !== banoId);
+                localStorage.setItem('favoritos', JSON.stringify(favoritosData));
+                cargarFavoritos();
+            }
+        }
+
+        // BÚSQUEDA
+        function buscarLugaresConocidos(query) {
+            query = query.toLowerCase();
+            return lugaresConocidos.filter(lugar => 
+                lugar.nombre.toLowerCase().includes(query) ||
+                lugar.tipo.toLowerCase().includes(query)
+            ).slice(0, 3);
+        }
+
+        async function buscarEnNominatim(query) {
+            try {
+                const response = await fetch(
+                    `https://nominatim.openstreetmap.org/search?` +
+                    `format=json&` +
+                    `q=${encodeURIComponent(query + ', Lima, Peru')}&` +
+                    `countrycodes=pe&` +
+                    `limit=5&` +
+                    `viewbox=-77.2,-12.3,-76.7,-11.8&` +
+                    `bounded=1&` +
+                    `addressdetails=1`
+                );
+                const data = await response.json();
+                
+                return data.map(item => ({
+                    nombre: item.display_name.split(',')[0],
+                    nombreCompleto: item.display_name,
+                    lat: parseFloat(item.lat),
+                    lng: parseFloat(item.lon),
+                    tipo: item.type || 'lugar'
+                }));
+            } catch (error) {
+                console.error('Error en búsqueda:', error);
+                return [];
+            }
+        }
+
+        async function mostrarSugerencias(query) {
+            if (query.length < 2) {
+                document.getElementById('suggestions-container').style.display = 'none';
+                return;
+            }
+
+            const resultadosLocales = buscarLugaresConocidos(query);
+            const resultadosNominatim = await buscarEnNominatim(query);
+            const todosLosResultados = [...resultadosLocales, ...resultadosNominatim];
+            
+            const resultadosUnicos = [];
+            todosLosResultados.forEach(resultado => {
+                const esDuplicado = resultadosUnicos.some(r => 
+                    Math.abs(r.lat - resultado.lat) < 0.001 && 
+                    Math.abs(r.lng - resultado.lng) < 0.001
+                );
+                if (!esDuplicado && resultadosUnicos.length < 6) {
+                    resultadosUnicos.push(resultado);
+                }
+            });
+
+            const container = document.getElementById('suggestions-container');
+            if (resultadosUnicos.length > 0) {
+                container.innerHTML = resultadosUnicos.map((resultado, index) => `
+                    <div class="suggestion-item" data-index="${index}">
+                        <div class="suggestion-name">${resultado.nombre}</div>
+                        ${resultado.nombreCompleto ? `<div class="suggestion-details">${resultado.nombreCompleto}</div>` : ''}
+                    </div>
+                `).join('');
+                container.style.display = 'block';
+
+                document.querySelectorAll('.suggestion-item').forEach((item, index) => {
+                    item.addEventListener('click', () => {
+                        const lugar = resultadosUnicos[index];
+                        
+                        if (marcadorBusqueda) {
+                            map.removeLayer(marcadorBusqueda);
+                        }
+                        
+                        map.setView([lugar.lat, lugar.lng], 16);
+                        document.getElementById('search-input').value = lugar.nombre;
+                        container.style.display = 'none';
+                        
+                        marcadorBusqueda = L.circleMarker([lugar.lat, lugar.lng], {
+                            radius: 8,
+                            fillColor: "#3b82f6",
+                            color: "#ffffff",
+                            weight: 2,
+                            fillOpacity: 0.8
+                        }).addTo(map).bindPopup(`<b>${lugar.nombre}</b>`).openPopup();
+                    });
+                });
+            } else {
+                container.innerHTML = '<div class="no-results">No se encontraron resultados</div>';
+                container.style.display = 'block';
+            }
+        }
+
+        const searchInput = document.getElementById('search-input');
+        const clearBtn = document.getElementById('clear-search');
+
+        searchInput.addEventListener('input', function() {
+            const query = this.value.trim();
+            clearBtn.style.display = query ? 'block' : 'none';
+            clearTimeout(searchTimeout);
+            
+            if (query.length >= 2) {
+                searchTimeout = setTimeout(() => mostrarSugerencias(query), 300);
+            } else {
+                document.getElementById('suggestions-container').style.display = 'none';
+            }
+        });
+
+        searchInput.addEventListener('focus', function() {
+            if (this.value.length >= 2) {
+                mostrarSugerencias(this.value.trim());
+            }
+        });
+
+        clearBtn.addEventListener('click', function() {
+            searchInput.value = '';
+            this.style.display = 'none';
+            document.getElementById('suggestions-container').style.display = 'none';
+            
+            if (marcadorBusqueda) {
+                map.removeLayer(marcadorBusqueda);
+                marcadorBusqueda = null;
+            }
+            
+            searchInput.focus();
+        });
+
+        document.addEventListener('click', function(e) {
+            const searchContainer = document.getElementById('custom-search-container');
+            if (!searchContainer.contains(e.target)) {
+                document.getElementById('suggestions-container').style.display = 'none';
+            }
+        });
+
+        // MENÚ CONTEXTUAL (CLICK DERECHO)
+        map.on('contextmenu', function(e) {
+            e.originalEvent.preventDefault();
+            
+            latTemp = e.latlng.lat;
+            lngTemp = e.latlng.lng;
+            
+            const menu = document.getElementById('context-menu');
+            menu.style.display = 'block';
+            menu.style.left = e.originalEvent.pageX + 'px';
+            menu.style.top = e.originalEvent.pageY + 'px';
+        });
+
+        document.addEventListener('click', function(e) {
+            const menu = document.getElementById('context-menu');
+            if (!menu.contains(e.target)) {
+                menu.style.display = 'none';
+            }
+        });
+
+        function iniciarRegistroBano() {
+            document.getElementById('context-menu').style.display = 'none';
+            const form = document.getElementById('form-container');
+            form.style.display = 'flex';
+            
+            let x = event.pageX + 15;
+            let y = event.pageY + 15;
+            
+            if (x + 340 > window.innerWidth) x = event.pageX - 355;
+            if (y + 300 > window.innerHeight) y = event.pageY - 280;
+            
+            form.style.left = x + 'px';
+            form.style.top = y + 'px';
+            
+            document.getElementById('nombre').value = '';
+            document.getElementById('precio').value = '';
+            document.getElementById('nombre').focus();
+        }
+
+        // CARGAR BAÑOS
+        function cargarBanos() {
+            fetch('/api/banos')
+                .then(res => res.json())
+                .then(data => {
+                    data.forEach(bano => {
+                        const marker = L.marker([bano.lat, bano.lng], {icon: iconoBano})
+                            .addTo(map);
+                        
+                        marker.on('click', function() {
+                            abrirDetallesBano(bano);
+                        });
+                    });
+                })
+                .catch(err => console.error('Error cargando baños:', err));
+        }
+
+        // MODAL DE DETALLES
+        async function abrirDetallesBano(bano) {
+            banoActual = bano;
+            
+            document.getElementById('modal-nombre').textContent = bano.nombre;
+            document.getElementById('modal-precio').textContent = `S/ ${bano.precio}`;
+            
+            // Obtener dirección
+            obtenerDireccion(bano.lat, bano.lng, 'modal-direccion');
+            
+            // Cargar calificación
+            cargarCalificacion(bano.id);
+            
+            // Cargar fotos
+            cargarFotos(bano.id);
+            
+            // Cargar comentarios
+            cargarComentarios(bano.id);
+            
+            // Estado de favorito
+            actualizarBotonFavorito(bano.id);
+            
+            document.getElementById('bathroom-modal').style.display = 'flex';
+        }
+
+        function cerrarModal() {
+            document.getElementById('bathroom-modal').style.display = 'none';
+            banoActual = null;
+        }
+
+        async function obtenerDireccion(lat, lng, elementId) {
+            try {
+                const response = await fetch(
+                    `https://nominatim.openstreetmap.org/reverse?` +
+                    `format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`
+                );
+                const data = await response.json();
+                
+                const direccion = data.display_name || `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+                document.getElementById(elementId).textContent = direccion;
+            } catch (error) {
+                document.getElementById(elementId).textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+            }
+        }
+
+        function calcularCalificacionPromedio(banoId) {
+            const calificaciones = calificacionesData[banoId] || [];
+            if (calificaciones.length === 0) return 0;
+            const suma = calificaciones.reduce((a, b) => a + b, 0);
+            return suma / calificaciones.length;
+        }
+
+        function generarEstrellas(calificacion) {
+            let html = '';
+            for (let i = 1; i <= 5; i++) {
+                html += i <= calificacion ? '★' : '☆';
+            }
+            return html;
+        }
+
+        function cargarCalificacion(banoId) {
+            const promedio = calcularCalificacionPromedio(banoId);
+            const calificaciones = calificacionesData[banoId] || [];
+            
+            document.getElementById('rating-text').textContent = 
+                calificaciones.length > 0 
+                    ? `${promedio.toFixed(1)} (${calificaciones.length} ${calificaciones.length === 1 ? 'calificación' : 'calificaciones'})`
+                    : 'Sin calificaciones';
+            
+            // Configurar estrellas clickeables
+            document.querySelectorAll('.star').forEach(star => {
+                star.onclick = function() {
+                    const valor = parseInt(this.dataset.value);
+                    calificarBano(banoId, valor);
+                };
+            });
+        }
+
+        function calificarBano(banoId, valor) {
+            if (!calificacionesData[banoId]) {
+                calificacionesData[banoId] = [];
+            }
+            calificacionesData[banoId].push(valor);
+            localStorage.setItem('calificaciones', JSON.stringify(calificacionesData));
+            cargarCalificacion(banoId);
+        }
+
+        function cargarFotos(banoId) {
+            const fotos = fotosData[banoId] || [];
+            const gallery = document.getElementById('photo-gallery');
+            
+            if (fotos.length === 0) {
+                gallery.innerHTML = '<p class="no-photos">No hay fotos aún. ¡Sé el primero en subir una!</p>';
+            } else {
+                gallery.innerHTML = fotos.map((foto, index) => `
+                    <div class="photo-item">
+                        <img src="${foto}" alt="Foto ${index + 1}">
+                    </div>
+                `).join('');
+            }
+        }
+
+        document.getElementById('photo-input').addEventListener('change', function(e) {
+            const files = Array.from(e.target.files);
+            const banoId = banoActual.id;
+            
+            if (!fotosData[banoId]) {
+                fotosData[banoId] = [];
+            }
+            
+            files.forEach(file => {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    fotosData[banoId].push(event.target.result);
+                    localStorage.setItem('fotos', JSON.stringify(fotosData));
+                    cargarFotos(banoId);
+                };
+                reader.readAsDataURL(file);
+            });
+        });
+
+        function cargarComentarios(banoId) {
+            const comentarios = comentariosData[banoId] || [];
+            const container = document.getElementById('comments-list');
+            
+            if (comentarios.length === 0) {
+                container.innerHTML = '<p class="no-comments">No hay comentarios aún. ¡Sé el primero en comentar!</p>';
+            } else {
+                container.innerHTML = comentarios.map(comentario => `
+                    <div class="comment-item">
+                        <div class="comment-header">
+                            <span class="comment-author">👤 Usuario</span>
+                            <span class="comment-date">${comentario.fecha}</span>
+                        </div>
+                        <p class="comment-text">${comentario.texto}</p>
+                    </div>
+                `).join('');
+            }
+        }
+
+        function agregarComentario() {
+            const texto = document.getElementById('comment-text').value.trim();
+            if (!texto) return;
+            
+            const banoId = banoActual.id;
+            if (!comentariosData[banoId]) {
+                comentariosData[banoId] = [];
+            }
+            
+            comentariosData[banoId].push({
+                texto,
+                fecha: new Date().toLocaleDateString('es-PE')
+            });
+            
+            localStorage.setItem('comentarios', JSON.stringify(comentariosData));
+            document.getElementById('comment-text').value = '';
+            cargarComentarios(banoId);
+        }
+
+        function toggleFavorito() {
+            const banoId = banoActual.id;
+            const index = favoritosData.findIndex(b => b.id === banoId);
+            
+            if (index > -1) {
+                favoritosData.splice(index, 1);
+            } else {
+                favoritosData.push(banoActual);
+            }
+            
+            localStorage.setItem('favoritos', JSON.stringify(favoritosData));
+            actualizarBotonFavorito(banoId);
+        }
+
+        function actualizarBotonFavorito(banoId) {
+            const esFavorito = favoritosData.some(b => b.id === banoId);
+            const btn = document.getElementById('favorite-btn');
+            const icon = document.getElementById('favorite-icon');
+            
+            if (esFavorito) {
+                icon.textContent = '★';
+                btn.style.background = 'linear-gradient(135deg, #d4af37, #b38b2d)';
+            } else {
+                icon.textContent = '☆';
+                btn.style.background = 'rgba(212, 175, 55, 0.2)';
+            }
+        }
+
+        function centrarMapa() { 
+            map.locate({setView: true, maxZoom: 16}); 
+        }
+
+        map.on('locationfound', function(e) {
+            L.circleMarker(e.latlng, { 
+                radius: 10, 
+                fillColor: "#d4af37", 
+                color: "#fff", 
+                weight: 3, 
+                fillOpacity: 0.8 
+            }).addTo(map);
+        });
+
+        function cerrarFormulario() {
+            document.getElementById('form-container').style.display = 'none';
+        }
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                cerrarFormulario();
+                cerrarModal();
+            }
+        });
+
+        document.getElementById('btn-guardar').onclick = function() {
+            var nombre = document.getElementById('nombre').value.trim();
+            var precio = document.getElementById('precio').value;
+            
+            if (nombre && precio) {
+                const nuevoBano = {
+                    id: Date.now().toString(),
+                    nombre,
+                    precio: parseFloat(precio),
+                    lat: latTemp,
+                    lng: lngTemp
+                };
+                
+                fetch('/api/banos', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(nuevoBano)
+                }).then(response => {
+                    if (response.ok) {
+                        const marker = L.marker([latTemp, lngTemp], {icon: iconoBano})
+                            .addTo(map);
+                        
+                        marker.on('click', function() {
+                            abrirDetallesBano(nuevoBano);
+                        });
+                        
+                        cerrarFormulario();
+                    }
+                }).catch(err => console.error('Error:', err));
+            } else {
+                alert('Por favor completa todos los campos');
+            }
+        };
+
+        document.getElementById('nombre').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                document.getElementById('precio').focus();
+            }
+        });
+
+        document.getElementById('precio').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                document.getElementById('btn-guardar').click();
+            }
+        });
+
+        cargarBanos();
+        centrarMapa();
+    </script>
+</body>
+</html>
